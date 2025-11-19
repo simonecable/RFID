@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lettore NFC – Mifare Classic</title>
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color-scheme: light dark;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #0d47a1 0%, #000 70%);
+      color: #f7f7f7;
+    }
+
+    main {
+      width: min(400px, 90vw);
+      padding: 2rem;
+      border-radius: 20px;
+      background: rgba(0, 0, 0, 0.55);
+      box-shadow: 0 10px 50px rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(12px);
+    }
+
+    h1 {
+      margin-top: 0;
+      font-size: 1.6rem;
+      text-align: center;
+    }
+
+    button {
+      width: 100%;
+      padding: 1rem;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #fff;
+      background: linear-gradient(120deg, #03a9f4, #3f51b5);
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 150ms ease, filter 150ms ease;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      filter: grayscale(0.4);
+      opacity: 0.7;
+    }
+
+    button:not(:disabled):active {
+      transform: scale(0.98);
+    }
+
+    .status {
+      margin-top: 1.5rem;
+      padding: 1rem;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.08);
+      min-height: 90px;
+      white-space: pre-line;
+    }
+
+    .tag-id {
+      margin-top: 1rem;
+      font-size: 1.2rem;
+      font-weight: 600;
+      text-align: center;
+      letter-spacing: 0.1em;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Lettura NFC</h1>
+    <button id="startButton">Avvia scansione</button>
+
+    <div class="status" id="statusBox">
+      Tocca il pulsante e avvicina un tag Mifare Classic al telefono.
+    </div>
+    <div class="tag-id" id="tagIdBox"></div>
+  </main>
+
+  <script>
+    const startButton = document.getElementById("startButton");
+    const statusBox = document.getElementById("statusBox");
+    const tagIdBox = document.getElementById("tagIdBox");
+
+    const needsSecureContext = () =>
+      window.isSecureContext !== undefined && !window.isSecureContext;
+
+    const supportsNfc = () => "NDEFReader" in window;
+
+    function formatTagId(buffer) {
+      return [...new Uint8Array(buffer)]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join(":")
+        .toUpperCase();
+    }
+
+    async function startScan() {
+      if (needsSecureContext()) {
+        statusBox.textContent =
+          "Web NFC richiede HTTPS (o localhost). Apri la pagina con una connessione sicura.";
+        return;
+      }
+
+      if (!supportsNfc()) {
+        statusBox.textContent =
+          "Il browser non supporta Web NFC. Usa Chrome/Edge su Android 13+.";
+        return;
+      }
+
+      const ndef = new NDEFReader();
+
+      try {
+        await ndef.scan();
+        statusBox.textContent = "Scanner attivo. Avvicina il tag...";
+        tagIdBox.textContent = "";
+
+        ndef.onreading = (event) => {
+          const { serialNumber, message } = event;
+
+          const hexId = serialNumber
+            ? serialNumber.toUpperCase()
+            : formatTagId(message.records?.[0]?.data?.buffer ?? new ArrayBuffer(0));
+
+          tagIdBox.textContent = hexId || "ID non disponibile";
+          statusBox.textContent = "Tag letto con successo!";
+        };
+
+        ndef.onreadingerror = () => {
+          statusBox.textContent = "Errore durante la lettura. Riprova.";
+        };
+      } catch (error) {
+        const permissionsDenied =
+          error instanceof DOMException &&
+          error.name === "NotAllowedError";
+
+        statusBox.textContent = permissionsDenied
+          ? "Permesso NFC negato. Consenti l'accesso dalle impostazioni del browser."
+          : `Impossibile avviare lo scan: ${error.message}`;
+      }
+    }
+
+    startButton.addEventListener("click", startScan);
+  </script>
+</body>
+</html>
+
